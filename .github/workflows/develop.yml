@@ -1,0 +1,21 @@
+name: Develop Checks
+
+on:
+  push:
+    branches: [develop]          # run on every push to develop
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false           # let both versions finish
+      matrix:
+        python-version: ["3.11", "3.12"]   # one job per version
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -r requirements.txt
+      - run: flake8 app tests --max-line-length 100
+      - run: python -m pytest tests -v

@@ -1,0 +1,63 @@
+name: AI-Enabled CI
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  risk:
+    runs-on: ubuntu-latest
+    outputs:
+      level: ${{ steps.risk.outputs.level }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: |
+          python ml/generate_history.py
+          python ml/train.py
+      - id: risk
+        run: python ml/predict_risk.py origin/${{ github.base_ref }}
+      - run: cat risk_comment.md >> "$GITHUB_STEP_SUMMARY"
+      - run: python ml/flaky.py
+
+  test:
+    needs: risk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: flake8 app tests --max-line-length 100
+      - name: Core tests only (low risk)
+        if: needs.risk.outputs.level == 'LOW'
+        run: python -m pytest tests -m core -v
+      - name: Full test suite
+        if: needs.risk.outputs.level != 'LOW'
+        run: python -m pytest tests -v
+
+  perf:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Measure baseline (base branch app)
+        run: |
+          git checkout origin/${{ github.base_ref }} -- app
+          python -m perf.measure perf/baseline.json
+          git checkout HEAD -- app
+      - name: Measure pull request
+        run: python -m perf.measure perf/current.json
+      - run: python perf/perf_gate.py
