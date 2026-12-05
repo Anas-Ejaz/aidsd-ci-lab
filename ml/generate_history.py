@@ -7,11 +7,17 @@ df = pd.DataFrame({
     "files_changed": rng.integers(1, 40, n),
     "lines_changed": rng.integers(5, 1500, n),
     "deps_updated": rng.integers(0, 8, n),
+    # relative change in test run time, 0.20 means 20% slower
+    "test_duration_trend": rng.uniform(-0.2, 0.5, n),
+    # commits by the author in the last 30 days
+    "author_recent_commits": rng.integers(0, 30, n),
 })
 
-# failure score grows with every feature, plus a little noise
+# more experience (recent commits) lowers the risk
 score = (0.04 * df["files_changed"] + 0.0015 * df["lines_changed"]
-         + 0.25 * df["deps_updated"] - 3.2 + rng.normal(0, 0.3, n))
+         + 0.25 * df["deps_updated"] + 3.0 * df["test_duration_trend"]
+         - 0.08 * df["author_recent_commits"] - 2.8
+         + rng.normal(0, 0.3, n))
 probability = 1 / (1 + np.exp(-score))
 df["failed"] = (rng.random(n) < probability).astype(int)
 df.to_csv("ml/build_history.csv", index=False)
