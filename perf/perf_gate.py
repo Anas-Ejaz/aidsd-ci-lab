@@ -1,7 +1,11 @@
 import json
+import os
 import sys
 
-LIMITS = {"p95_ms": 0.10, "mean_ms": 0.20}   # 10% and 20%
+# metric: (environment variable, default limit)
+LIMITS = {"p95_ms": ("P95_LIMIT", 0.10),
+          "p99_ms": ("P99_LIMIT", 0.20),
+          "peak_kb": ("MEM_LIMIT", 0.15)}
 
 
 def load(path):
@@ -13,14 +17,14 @@ baseline = load("perf/baseline.json")
 current = load("perf/current.json")
 failed = False
 
-for metric, limit in LIMITS.items():
+for metric, (variable, default) in LIMITS.items():
+    limit = float(os.environ.get(variable) or default)
     old, new = baseline[metric], current[metric]
     change = (new - old) / old
-    print(f"{metric}: baseline={old:.3f} current={new:.3f} "
+    status = "FAIL" if change > limit else "ok"
+    failed = failed or change > limit
+    print(f"{status}: {metric} baseline={old:.3f} current={new:.3f} "
           f"change={change:+.1%} (limit +{limit:.0%})")
-    if change > limit:
-        print(f"FAIL: {metric} is too slow")
-        failed = True
 
 if failed:
     sys.exit(1)
