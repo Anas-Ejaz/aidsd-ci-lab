@@ -1,12 +1,9 @@
 def parse_orders(lines):
     """Turn lines like "1,pen,10,1.50" into a list of dicts."""
-    orders = []
-    for line in lines:
-        parts = line.split(",")
-        order_id, item, qty, price = parts
-        orders.append({"id": int(order_id), "item": item,
-                       "qty": int(qty), "price": float(price)})
-    return orders
+    rows = (line.split(",") for line in lines)
+    return [{"id": int(order_id), "item": item,
+             "qty": int(qty), "price": float(price)}
+            for order_id, item, qty, price in rows]
 
 
 def order_total(order):
