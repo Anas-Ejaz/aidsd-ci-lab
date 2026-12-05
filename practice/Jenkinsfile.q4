@@ -4,7 +4,7 @@ pipeline {
     stage('Install') {
       steps {
         sh '''
-          python3 -m venv .venv
+          python3 -m venv --clear .venv
           . .venv/bin/activate
           pip install -r requirements.txt pip-audit
         '''
