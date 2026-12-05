@@ -4,9 +4,15 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   risk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write      # only this job may comment
     outputs:
       level: ${{ steps.risk.outputs.level }}
     steps:
@@ -23,6 +29,21 @@ jobs:
       - id: risk
         run: python ml/predict_risk.py origin/${{ github.base_ref }}
       - run: cat risk_comment.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Create or update the risk comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          { echo "<!-- risk-report -->"; cat risk_comment.md; } > risk_post.md
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.body | startswith("<!-- risk-report -->")) | .id' \
+            | head -n 1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@risk_post.md
+          else
+            gh api "repos/$REPO/issues/$PR/comments" -F body=@risk_post.md
+          fi
       - run: python ml/flaky.py
 
   test:
@@ -60,4 +81,9 @@ jobs:
           git checkout HEAD -- app
       - name: Measure pull request
         run: python -m perf.measure perf/current.json
-      - run: python perf/perf_gate.py
+      - name: Performance gate
+        env:
+          P95_LIMIT: ${{ vars.P95_LIMIT || '0.10' }}
+          P99_LIMIT: ${{ vars.P99_LIMIT || '0.20' }}
+          MEM_LIMIT: ${{ vars.MEM_LIMIT || '0.15' }}
+        run: python perf/perf_gate.py
